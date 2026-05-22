@@ -12,6 +12,11 @@ type BreathingPhase = {
   seconds: number;
 };
 
+type DoneRecord = {
+  breathingCount: number;
+  cardCounts: Record<string, number>;
+};
+
 const breathingPhases: BreathingPhase[] = [
   { name: "inhale", label: "吸う", seconds: 4 },
   { name: "hold", label: "止める", seconds: 2 },
@@ -26,6 +31,11 @@ const presetCalmCards: CalmCard[] = [
 ];
 
 const calmCardsStorageKey = "calmStepsCards";
+const doneRecordStorageKey = "calmStepsDoneRecord";
+const emptyDoneRecord: DoneRecord = {
+  breathingCount: 0,
+  cardCounts: {},
+};
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -208,7 +218,7 @@ style.textContent = `
 
   .calm-card {
     display: grid;
-    grid-template-columns: 40px 1fr auto;
+    grid-template-columns: 40px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 10px;
     min-height: 52px;
@@ -232,6 +242,20 @@ style.textContent = `
   .calm-card__label {
     font-size: 15px;
     font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .card-done {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+  }
+
+  .card-done__count {
+    color: #4b5a4f;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
   .card-actions {
@@ -257,6 +281,34 @@ style.textContent = `
   .icon-button:disabled {
     color: #9aa59b;
     background: #f2f1ec;
+  }
+
+  .record-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .record-summary__item {
+    display: grid;
+    gap: 2px;
+    border: 1px solid #ded6c8;
+    border-radius: 8px;
+    padding: 8px;
+    background: #ffffff;
+  }
+
+  .record-summary__label {
+    color: #4b5a4f;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .record-summary__value {
+    color: #243026;
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.2;
   }
 `;
 document.head.append(style);
@@ -285,6 +337,29 @@ const isCalmCard = (value: unknown): value is CalmCard => {
     typeof card.id === "string" &&
     typeof card.emoji === "string" &&
     typeof card.label === "string"
+  );
+};
+
+const isDoneRecord = (value: unknown): value is DoneRecord => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+  const cardCounts = record.cardCounts;
+
+  return (
+    typeof record.breathingCount === "number" &&
+    Number.isInteger(record.breathingCount) &&
+    record.breathingCount >= 0 &&
+    !!cardCounts &&
+    typeof cardCounts === "object" &&
+    Object.values(cardCounts).every(
+      (countValue) =>
+        typeof countValue === "number" &&
+        Number.isInteger(countValue) &&
+        countValue >= 0,
+    )
   );
 };
 
@@ -320,6 +395,31 @@ const saveCalmCards = async (cards: CalmCard[]): Promise<void> =>
     chrome.storage.local.set({ [calmCardsStorageKey]: cards }, resolve);
   });
 
+const loadDoneRecord = async (): Promise<DoneRecord> =>
+  new Promise((resolve) => {
+    chrome.storage.local.get(doneRecordStorageKey, (items) => {
+      const storedRecord = items[doneRecordStorageKey];
+
+      if (isDoneRecord(storedRecord)) {
+        resolve({
+          breathingCount: storedRecord.breathingCount,
+          cardCounts: { ...storedRecord.cardCounts },
+        });
+        return;
+      }
+
+      resolve({
+        breathingCount: emptyDoneRecord.breathingCount,
+        cardCounts: { ...emptyDoneRecord.cardCounts },
+      });
+    });
+  });
+
+const saveDoneRecord = async (record: DoneRecord): Promise<void> =>
+  new Promise((resolve) => {
+    chrome.storage.local.set({ [doneRecordStorageKey]: record }, resolve);
+  });
+
 const createCalmCardId = (): string => `card-${crypto.randomUUID()}`;
 
 const normalizeCardText = (value: string): string => value.trim();
@@ -329,10 +429,12 @@ const createCalmCardButton = (
   index: number,
   totalCards: number,
   actions: {
+    onDone: (cardId: string) => void;
     onEdit: (cardId: string) => void;
     onDelete: (cardId: string) => void;
     onMove: (cardId: string, direction: -1 | 1) => void;
   },
+  doneCount: number,
 ): HTMLDivElement => {
   const item = document.createElement("div");
   item.className = "calm-card";
@@ -345,6 +447,22 @@ const createCalmCardButton = (
   const label = document.createElement("span");
   label.className = "calm-card__label";
   label.textContent = card.label;
+
+  const doneGroup = document.createElement("div");
+  doneGroup.className = "card-done";
+
+  const doneButton = document.createElement("button");
+  doneButton.className = "secondary-button";
+  doneButton.type = "button";
+  doneButton.textContent = "やった";
+  doneButton.setAttribute("aria-label", `${card.label}をやった`);
+  doneButton.addEventListener("click", () => actions.onDone(card.id));
+
+  const doneCountText = document.createElement("span");
+  doneCountText.className = "card-done__count";
+  doneCountText.textContent = `${doneCount}回`;
+
+  doneGroup.append(doneButton, doneCountText);
 
   const actionGroup = document.createElement("div");
   actionGroup.className = "card-actions";
@@ -384,12 +502,13 @@ const createCalmCardButton = (
   deleteButton.addEventListener("click", () => actions.onDelete(card.id));
 
   actionGroup.append(moveUpButton, moveDownButton, editButton, deleteButton);
-  item.append(emoji, label, actionGroup);
+  item.append(emoji, label, doneGroup, actionGroup);
   return item;
 };
 
 const render = async (): Promise<void> => {
   let calmCards = await loadCalmCards();
+  let doneRecord = await loadDoneRecord();
   app.textContent = "";
 
   const shell = document.createElement("main");
@@ -462,6 +581,68 @@ const render = async (): Promise<void> => {
   progress.setAttribute("aria-live", "polite");
   progress.textContent = "まだ始まっていません";
 
+  const recordSection = document.createElement("section");
+  recordSection.className = "panel";
+  recordSection.setAttribute("aria-labelledby", "record-title");
+
+  const recordTitle = document.createElement("h2");
+  recordTitle.id = "record-title";
+  recordTitle.className = "panel__title";
+  recordTitle.textContent = "できた記録";
+
+  const recordSummary = document.createElement("div");
+  recordSummary.className = "record-summary";
+  recordSummary.setAttribute("aria-live", "polite");
+
+  const renderDoneRecord = (): void => {
+    const cardTotal = Object.values(doneRecord.cardCounts).reduce(
+      (total, countValue) => total + countValue,
+      0,
+    );
+
+    recordSummary.textContent = "";
+
+    const breathingItem = document.createElement("div");
+    breathingItem.className = "record-summary__item";
+
+    const breathingLabel = document.createElement("span");
+    breathingLabel.className = "record-summary__label";
+    breathingLabel.textContent = "深呼吸";
+
+    const breathingValue = document.createElement("span");
+    breathingValue.className = "record-summary__value";
+    breathingValue.textContent = `${doneRecord.breathingCount}回`;
+
+    breathingItem.append(breathingLabel, breathingValue);
+
+    const cardsItem = document.createElement("div");
+    cardsItem.className = "record-summary__item";
+
+    const cardsLabel = document.createElement("span");
+    cardsLabel.className = "record-summary__label";
+    cardsLabel.textContent = "カード";
+
+    const cardsValue = document.createElement("span");
+    cardsValue.className = "record-summary__value";
+    cardsValue.textContent = `${cardTotal}回`;
+
+    cardsItem.append(cardsLabel, cardsValue);
+    recordSummary.append(breathingItem, cardsItem);
+  };
+
+  const persistDoneRecord = async (): Promise<void> => {
+    await saveDoneRecord(doneRecord);
+    renderDoneRecord();
+  };
+
+  const markBreathingDone = async (): Promise<void> => {
+    doneRecord = {
+      ...doneRecord,
+      breathingCount: doneRecord.breathingCount + 1,
+    };
+    await persistDoneRecord();
+  };
+
   let breathingTimer: number | undefined;
   let isBreathing = false;
 
@@ -518,6 +699,7 @@ const render = async (): Promise<void> => {
         phase.textContent = "できた";
         count.textContent = "0";
         progress.textContent = `${totalCycles}/${totalCycles}回`;
+        void markBreathingDone();
         return;
       }
 
@@ -570,12 +752,30 @@ const render = async (): Promise<void> => {
     cardGrid.append(
       ...calmCards.map((card, index) =>
         createCalmCardButton(card, index, calmCards.length, {
+          onDone: markCardDone,
           onEdit: editCard,
           onDelete: deleteCard,
           onMove: moveCard,
-        }),
+        }, doneRecord.cardCounts[card.id] ?? 0),
       ),
     );
+  };
+
+  const markCardDone = async (cardId: string): Promise<void> => {
+    if (!calmCards.some((card) => card.id === cardId)) {
+      return;
+    }
+
+    doneRecord = {
+      ...doneRecord,
+      cardCounts: {
+        ...doneRecord.cardCounts,
+        [cardId]: (doneRecord.cardCounts[cardId] ?? 0) + 1,
+      },
+    };
+
+    await persistDoneRecord();
+    rerenderCards();
   };
 
   const persistCards = async (): Promise<void> => {
@@ -661,9 +861,11 @@ const render = async (): Promise<void> => {
   });
 
   rerenderCards();
+  renderDoneRecord();
 
   cardsSection.append(cardsHeader, cardGrid);
-  shell.append(breathingSection, cardsSection);
+  recordSection.append(recordTitle, recordSummary);
+  shell.append(breathingSection, cardsSection, recordSection);
   app.append(shell);
 };
 
