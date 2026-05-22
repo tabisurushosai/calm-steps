@@ -32,6 +32,7 @@ const presetCalmCards: CalmCard[] = [
 
 const calmCardsStorageKey = "calmStepsCards";
 const doneRecordStorageKey = "calmStepsDoneRecord";
+const parentPinStorageKey = "calmStepsParentPin";
 const emptyDoneRecord: DoneRecord = {
   breathingCount: 0,
   cardCounts: {},
@@ -229,6 +230,10 @@ style.textContent = `
     text-align: left;
   }
 
+  .calm-card--child {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
   .calm-card__emoji {
     display: grid;
     place-items: center;
@@ -309,6 +314,21 @@ style.textContent = `
     font-size: 18px;
     font-weight: 800;
     line-height: 1.2;
+  }
+
+  .mode-status {
+    display: grid;
+    gap: 4px;
+    color: #4b5a4f;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .mode-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
   }
 `;
 document.head.append(style);
@@ -420,9 +440,26 @@ const saveDoneRecord = async (record: DoneRecord): Promise<void> =>
     chrome.storage.local.set({ [doneRecordStorageKey]: record }, resolve);
   });
 
+const loadParentPin = async (): Promise<string | undefined> =>
+  new Promise((resolve) => {
+    chrome.storage.local.get(parentPinStorageKey, (items) => {
+      const storedPin = items[parentPinStorageKey];
+      resolve(typeof storedPin === "string" && storedPin ? storedPin : undefined);
+    });
+  });
+
+const saveParentPin = async (pin: string): Promise<void> =>
+  new Promise((resolve) => {
+    chrome.storage.local.set({ [parentPinStorageKey]: pin }, resolve);
+  });
+
 const createCalmCardId = (): string => `card-${crypto.randomUUID()}`;
 
 const normalizeCardText = (value: string): string => value.trim();
+
+const normalizePin = (value: string): string => value.trim();
+
+const isValidPin = (pin: string): boolean => /^[0-9]{4,8}$/.test(pin);
 
 const createCalmCardButton = (
   card: CalmCard,
@@ -435,9 +472,10 @@ const createCalmCardButton = (
     onMove: (cardId: string, direction: -1 | 1) => void;
   },
   doneCount: number,
+  canEdit: boolean,
 ): HTMLDivElement => {
   const item = document.createElement("div");
-  item.className = "calm-card";
+  item.className = canEdit ? "calm-card" : "calm-card calm-card--child";
   item.dataset.cardId = card.id;
 
   const emoji = document.createElement("span");
@@ -501,14 +539,21 @@ const createCalmCardButton = (
   deleteButton.setAttribute("aria-label", `${card.label}を削除`);
   deleteButton.addEventListener("click", () => actions.onDelete(card.id));
 
-  actionGroup.append(moveUpButton, moveDownButton, editButton, deleteButton);
-  item.append(emoji, label, doneGroup, actionGroup);
+  if (canEdit) {
+    actionGroup.append(moveUpButton, moveDownButton, editButton, deleteButton);
+    item.append(emoji, label, doneGroup, actionGroup);
+    return item;
+  }
+
+  item.append(emoji, label, doneGroup);
   return item;
 };
 
 const render = async (): Promise<void> => {
   let calmCards = await loadCalmCards();
   let doneRecord = await loadDoneRecord();
+  let parentPin = await loadParentPin();
+  let isParentMode = false;
   app.textContent = "";
 
   const shell = document.createElement("main");
@@ -593,6 +638,37 @@ const render = async (): Promise<void> => {
   const recordSummary = document.createElement("div");
   recordSummary.className = "record-summary";
   recordSummary.setAttribute("aria-live", "polite");
+
+  const modeSection = document.createElement("section");
+  modeSection.className = "panel";
+  modeSection.setAttribute("aria-labelledby", "mode-title");
+
+  const modeHeader = document.createElement("div");
+  modeHeader.className = "panel__header";
+
+  const modeTitle = document.createElement("h2");
+  modeTitle.id = "mode-title";
+  modeTitle.className = "panel__title";
+  modeTitle.textContent = "モード";
+
+  const modeActions = document.createElement("div");
+  modeActions.className = "mode-actions";
+
+  const modeSwitchButton = document.createElement("button");
+  modeSwitchButton.className = "secondary-button";
+  modeSwitchButton.type = "button";
+
+  const changePinButton = document.createElement("button");
+  changePinButton.className = "secondary-button";
+  changePinButton.type = "button";
+  changePinButton.textContent = "PIN変更";
+
+  modeActions.append(modeSwitchButton, changePinButton);
+  modeHeader.append(modeTitle, modeActions);
+
+  const modeStatus = document.createElement("div");
+  modeStatus.className = "mode-status";
+  modeStatus.setAttribute("aria-live", "polite");
 
   const renderDoneRecord = (): void => {
     const cardTotal = Object.values(doneRecord.cardCounts).reduce(
@@ -756,9 +832,63 @@ const render = async (): Promise<void> => {
           onEdit: editCard,
           onDelete: deleteCard,
           onMove: moveCard,
-        }, doneRecord.cardCounts[card.id] ?? 0),
+        }, doneRecord.cardCounts[card.id] ?? 0, isParentMode),
       ),
     );
+  };
+
+  const renderMode = (): void => {
+    modeStatus.textContent = isParentMode
+      ? "保護者モード: カードを編集できます"
+      : "子供モード: カードの実行だけできます";
+    modeSwitchButton.textContent = isParentMode ? "子供モードへ" : "保護者モードへ";
+    changePinButton.hidden = !isParentMode;
+    addCardButton.hidden = !isParentMode;
+    rerenderCards();
+  };
+
+  const promptForNewPin = async (): Promise<string | undefined> => {
+    const pin = normalizePin(window.prompt("新しいPIN(4〜8桁の数字)", "") ?? "");
+
+    if (!pin) {
+      return undefined;
+    }
+
+    if (!isValidPin(pin)) {
+      window.alert("PINは4〜8桁の数字にしてください。");
+      return undefined;
+    }
+
+    await saveParentPin(pin);
+    parentPin = pin;
+    return pin;
+  };
+
+  const enterParentMode = async (): Promise<void> => {
+    if (!parentPin) {
+      const newPin = await promptForNewPin();
+      if (!newPin) {
+        return;
+      }
+
+      isParentMode = true;
+      renderMode();
+      return;
+    }
+
+    const inputPin = normalizePin(window.prompt("PIN", "") ?? "");
+    if (inputPin !== parentPin) {
+      window.alert("PINがちがいます。");
+      return;
+    }
+
+    isParentMode = true;
+    renderMode();
+  };
+
+  const leaveParentMode = (): void => {
+    isParentMode = false;
+    renderMode();
   };
 
   const markCardDone = async (cardId: string): Promise<void> => {
@@ -784,6 +914,10 @@ const render = async (): Promise<void> => {
   };
 
   const addCard = async (): Promise<void> => {
+    if (!isParentMode) {
+      return;
+    }
+
     const emoji = normalizeCardText(window.prompt("絵文字", "🌿") ?? "");
     if (!emoji) {
       return;
@@ -799,6 +933,10 @@ const render = async (): Promise<void> => {
   };
 
   const editCard = async (cardId: string): Promise<void> => {
+    if (!isParentMode) {
+      return;
+    }
+
     const targetCard = calmCards.find((card) => card.id === cardId);
     if (!targetCard) {
       return;
@@ -825,6 +963,10 @@ const render = async (): Promise<void> => {
   };
 
   const deleteCard = async (cardId: string): Promise<void> => {
+    if (!isParentMode) {
+      return;
+    }
+
     const targetCard = calmCards.find((card) => card.id === cardId);
     if (!targetCard || !window.confirm(`${targetCard.label}を削除しますか？`)) {
       return;
@@ -838,6 +980,10 @@ const render = async (): Promise<void> => {
     cardId: string,
     direction: -1 | 1,
   ): Promise<void> => {
+    if (!isParentMode) {
+      return;
+    }
+
     const currentIndex = calmCards.findIndex((card) => card.id === cardId);
     const nextIndex = currentIndex + direction;
 
@@ -860,12 +1006,26 @@ const render = async (): Promise<void> => {
     void addCard();
   });
 
-  rerenderCards();
+  modeSwitchButton.addEventListener("click", () => {
+    if (isParentMode) {
+      leaveParentMode();
+      return;
+    }
+
+    void enterParentMode();
+  });
+
+  changePinButton.addEventListener("click", () => {
+    void promptForNewPin();
+  });
+
   renderDoneRecord();
+  renderMode();
 
   cardsSection.append(cardsHeader, cardGrid);
+  modeSection.append(modeHeader, modeStatus);
   recordSection.append(recordTitle, recordSummary);
-  shell.append(breathingSection, cardsSection, recordSection);
+  shell.append(breathingSection, modeSection, cardsSection, recordSection);
   app.append(shell);
 };
 
