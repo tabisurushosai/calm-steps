@@ -1,1 +1,76 @@
-{ "extName": { "message": "おちつくれんしゅう" }, "extDesc": { "message": "深呼吸ガイドと「落ち着く方法」カードで、気持ちが高ぶった時に自分を落ち着ける練習。子供の感情の自己調整を支援。" } }
+{
+  "extName": { "message": "おちつくれんしゅう" },
+  "extDesc": {
+    "message": "深呼吸ガイドと「落ち着く方法」カードで、気持ちが高ぶった時に自分を落ち着ける練習。子供の感情の自己調整を支援。"
+  },
+  "phaseInhale": { "message": "吸う" },
+  "phaseHold": { "message": "止める" },
+  "phaseExhale": { "message": "吐く" },
+  "presetDrinkWater": { "message": "水を飲む" },
+  "presetHugSelf": { "message": "ぎゅっとする" },
+  "presetCount": { "message": "数をかぞえる" },
+  "presetFavoritePlace": { "message": "すきな場所を思い出す" },
+  "countTimes": {
+    "message": "$COUNT$回",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "doneButton": { "message": "やった" },
+  "cardDoneAria": {
+    "message": "$LABEL$をやった",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "moveUp": { "message": "上へ" },
+  "moveUpAria": {
+    "message": "$LABEL$を上へ",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "moveDown": { "message": "下へ" },
+  "moveDownAria": {
+    "message": "$LABEL$を下へ",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "edit": { "message": "編集" },
+  "editAria": {
+    "message": "$LABEL$を編集",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "delete": { "message": "削除" },
+  "deleteAria": {
+    "message": "$LABEL$を削除",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "breathingTitle": { "message": "深呼吸" },
+  "cycleLabel": { "message": "回数" },
+  "startButton": { "message": "はじめる" },
+  "stopButton": { "message": "とめる" },
+  "notStarted": { "message": "まだ始まっていません" },
+  "recordTitle": { "message": "できた記録" },
+  "modeTitle": { "message": "モード" },
+  "changePinButton": { "message": "PIN変更" },
+  "cardsRecordLabel": { "message": "カード" },
+  "cycleProgress": {
+    "message": "$CURRENT$/$TOTAL$回",
+    "placeholders": {
+      "current": { "content": "$1" },
+      "total": { "content": "$2" }
+    }
+  },
+  "completePhase": { "message": "できた" },
+  "cardsTitle": { "message": "落ち着く方法" },
+  "addCardButton": { "message": "追加" },
+  "cardListAria": { "message": "落ち着く方法カード" },
+  "parentModeStatus": { "message": "保護者モード: カードを編集できます" },
+  "childModeStatus": { "message": "子供モード: カードの実行だけできます" },
+  "switchToChildMode": { "message": "子供モードへ" },
+  "switchToParentMode": { "message": "保護者モードへ" },
+  "newPinPrompt": { "message": "新しいPIN(4〜8桁の数字)" },
+  "invalidPinAlert": { "message": "PINは4〜8桁の数字にしてください。" },
+  "pinPrompt": { "message": "PIN" },
+  "wrongPinAlert": { "message": "PINがちがいます。" },
+  "emojiPrompt": { "message": "絵文字" },
+  "labelPrompt": { "message": "ひとこと" },
+  "deleteConfirm": {
+    "message": "$LABEL$を削除しますか？",
+    "placeholders": { "label": { "content": "$1" } }
+  }
+}

@@ -8,7 +8,7 @@ type BreathingPhaseName = "inhale" | "hold" | "exhale";
 
 type BreathingPhase = {
   name: BreathingPhaseName;
-  label: string;
+  labelKey: string;
   seconds: number;
 };
 
@@ -24,16 +24,16 @@ type StoredAppState = {
 };
 
 const breathingPhases: BreathingPhase[] = [
-  { name: "inhale", label: "吸う", seconds: 4 },
-  { name: "hold", label: "止める", seconds: 2 },
-  { name: "exhale", label: "吐く", seconds: 6 },
+  { name: "inhale", labelKey: "phaseInhale", seconds: 4 },
+  { name: "hold", labelKey: "phaseHold", seconds: 2 },
+  { name: "exhale", labelKey: "phaseExhale", seconds: 6 },
 ];
 
-const presetCalmCards: CalmCard[] = [
-  { id: "drink-water", emoji: "💧", label: "水を飲む" },
-  { id: "hug-self", emoji: "🤗", label: "ぎゅっとする" },
-  { id: "count", emoji: "🔢", label: "数をかぞえる" },
-  { id: "favorite-place", emoji: "🏡", label: "すきな場所を思い出す" },
+const presetCalmCards: Array<Omit<CalmCard, "label"> & { labelKey: string }> = [
+  { id: "drink-water", emoji: "💧", labelKey: "presetDrinkWater" },
+  { id: "hug-self", emoji: "🤗", labelKey: "presetHugSelf" },
+  { id: "count", emoji: "🔢", labelKey: "presetCount" },
+  { id: "favorite-place", emoji: "🏡", labelKey: "presetFavoritePlace" },
 ];
 
 const calmCardsStorageKey = "calmStepsCards";
@@ -44,8 +44,20 @@ const emptyDoneRecord: DoneRecord = {
   cardCounts: {},
 };
 
+const t = (key: string, substitutions?: string | string[]): string => {
+  const message = chrome.i18n.getMessage(key, substitutions);
+  return message || key;
+};
+
+const countTimes = (countValue: number): string =>
+  t("countTimes", String(countValue));
+
 const copyPresetCalmCards = (): CalmCard[] =>
-  presetCalmCards.map((card) => ({ ...card }));
+  presetCalmCards.map((card) => ({
+    id: card.id,
+    emoji: card.emoji,
+    label: t(card.labelKey),
+  }));
 
 const copyEmptyDoneRecord = (): DoneRecord => ({
   breathingCount: emptyDoneRecord.breathingCount,
@@ -57,6 +69,8 @@ const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
   throw new Error("#app was not found");
 }
+
+document.title = t("extName");
 
 const style = document.createElement("style");
 style.textContent = `
@@ -488,13 +502,13 @@ const createCalmCardButton = (
   const doneButton = document.createElement("button");
   doneButton.className = "secondary-button";
   doneButton.type = "button";
-  doneButton.textContent = "やった";
-  doneButton.setAttribute("aria-label", `${card.label}をやった`);
+  doneButton.textContent = t("doneButton");
+  doneButton.setAttribute("aria-label", t("cardDoneAria", card.label));
   doneButton.addEventListener("click", () => actions.onDone(card.id));
 
   const doneCountText = document.createElement("span");
   doneCountText.className = "card-done__count";
-  doneCountText.textContent = `${doneCount}回`;
+  doneCountText.textContent = countTimes(doneCount);
 
   doneGroup.append(doneButton, doneCountText);
 
@@ -505,8 +519,8 @@ const createCalmCardButton = (
   moveUpButton.className = "icon-button";
   moveUpButton.type = "button";
   moveUpButton.textContent = "↑";
-  moveUpButton.title = "上へ";
-  moveUpButton.setAttribute("aria-label", `${card.label}を上へ`);
+  moveUpButton.title = t("moveUp");
+  moveUpButton.setAttribute("aria-label", t("moveUpAria", card.label));
   moveUpButton.disabled = index === 0;
   moveUpButton.addEventListener("click", () => actions.onMove(card.id, -1));
 
@@ -514,8 +528,8 @@ const createCalmCardButton = (
   moveDownButton.className = "icon-button";
   moveDownButton.type = "button";
   moveDownButton.textContent = "↓";
-  moveDownButton.title = "下へ";
-  moveDownButton.setAttribute("aria-label", `${card.label}を下へ`);
+  moveDownButton.title = t("moveDown");
+  moveDownButton.setAttribute("aria-label", t("moveDownAria", card.label));
   moveDownButton.disabled = index === totalCards - 1;
   moveDownButton.addEventListener("click", () => actions.onMove(card.id, 1));
 
@@ -523,16 +537,16 @@ const createCalmCardButton = (
   editButton.className = "icon-button";
   editButton.type = "button";
   editButton.textContent = "✎";
-  editButton.title = "編集";
-  editButton.setAttribute("aria-label", `${card.label}を編集`);
+  editButton.title = t("edit");
+  editButton.setAttribute("aria-label", t("editAria", card.label));
   editButton.addEventListener("click", () => actions.onEdit(card.id));
 
   const deleteButton = document.createElement("button");
   deleteButton.className = "icon-button";
   deleteButton.type = "button";
   deleteButton.textContent = "×";
-  deleteButton.title = "削除";
-  deleteButton.setAttribute("aria-label", `${card.label}を削除`);
+  deleteButton.title = t("delete");
+  deleteButton.setAttribute("aria-label", t("deleteAria", card.label));
   deleteButton.addEventListener("click", () => actions.onDelete(card.id));
 
   if (canEdit) {
@@ -555,7 +569,7 @@ const render = async (): Promise<void> => {
 
   const shell = document.createElement("main");
   shell.className = "app-shell";
-  shell.setAttribute("aria-label", "おちつくれんしゅう");
+  shell.setAttribute("aria-label", t("extName"));
 
   const breathingSection = document.createElement("section");
   breathingSection.className = "panel";
@@ -567,7 +581,7 @@ const render = async (): Promise<void> => {
   const breathingTitle = document.createElement("h2");
   breathingTitle.id = "breathing-title";
   breathingTitle.className = "panel__title";
-  breathingTitle.textContent = "深呼吸";
+  breathingTitle.textContent = t("breathingTitle");
 
   breathingHeader.append(breathingTitle);
 
@@ -582,7 +596,7 @@ const render = async (): Promise<void> => {
   const phase = document.createElement("div");
   phase.className = "breathing-phase";
   phase.id = "breathing-phase";
-  phase.textContent = "吸う";
+  phase.textContent = t(breathingPhases[0].labelKey);
 
   const count = document.createElement("div");
   count.className = "breathing-count";
@@ -596,7 +610,7 @@ const render = async (): Promise<void> => {
 
   const cycleLabel = document.createElement("label");
   cycleLabel.htmlFor = "breathing-cycles";
-  cycleLabel.textContent = "回数";
+  cycleLabel.textContent = t("cycleLabel");
 
   const cycleSelect = document.createElement("select");
   cycleSelect.id = "breathing-cycles";
@@ -605,7 +619,7 @@ const render = async (): Promise<void> => {
   for (const value of [3, 5]) {
     const option = document.createElement("option");
     option.value = String(value);
-    option.textContent = `${value}回`;
+    option.textContent = countTimes(value);
     cycleSelect.append(option);
   }
 
@@ -615,13 +629,13 @@ const render = async (): Promise<void> => {
   startButton.className = "primary-button";
   startButton.id = "breathing-start";
   startButton.type = "button";
-  startButton.textContent = "はじめる";
+  startButton.textContent = t("startButton");
 
   const progress = document.createElement("div");
   progress.className = "breathing-progress";
   progress.id = "breathing-progress";
   progress.setAttribute("aria-live", "polite");
-  progress.textContent = "まだ始まっていません";
+  progress.textContent = t("notStarted");
 
   const recordSection = document.createElement("section");
   recordSection.className = "panel";
@@ -630,7 +644,7 @@ const render = async (): Promise<void> => {
   const recordTitle = document.createElement("h2");
   recordTitle.id = "record-title";
   recordTitle.className = "panel__title";
-  recordTitle.textContent = "できた記録";
+  recordTitle.textContent = t("recordTitle");
 
   const recordSummary = document.createElement("div");
   recordSummary.className = "record-summary";
@@ -646,7 +660,7 @@ const render = async (): Promise<void> => {
   const modeTitle = document.createElement("h2");
   modeTitle.id = "mode-title";
   modeTitle.className = "panel__title";
-  modeTitle.textContent = "モード";
+  modeTitle.textContent = t("modeTitle");
 
   const modeActions = document.createElement("div");
   modeActions.className = "mode-actions";
@@ -658,7 +672,7 @@ const render = async (): Promise<void> => {
   const changePinButton = document.createElement("button");
   changePinButton.className = "secondary-button";
   changePinButton.type = "button";
-  changePinButton.textContent = "PIN変更";
+  changePinButton.textContent = t("changePinButton");
 
   modeActions.append(modeSwitchButton, changePinButton);
   modeHeader.append(modeTitle, modeActions);
@@ -680,11 +694,11 @@ const render = async (): Promise<void> => {
 
     const breathingLabel = document.createElement("span");
     breathingLabel.className = "record-summary__label";
-    breathingLabel.textContent = "深呼吸";
+    breathingLabel.textContent = t("breathingTitle");
 
     const breathingValue = document.createElement("span");
     breathingValue.className = "record-summary__value";
-    breathingValue.textContent = `${doneRecord.breathingCount}回`;
+    breathingValue.textContent = countTimes(doneRecord.breathingCount);
 
     breathingItem.append(breathingLabel, breathingValue);
 
@@ -693,11 +707,11 @@ const render = async (): Promise<void> => {
 
     const cardsLabel = document.createElement("span");
     cardsLabel.className = "record-summary__label";
-    cardsLabel.textContent = "カード";
+    cardsLabel.textContent = t("cardsRecordLabel");
 
     const cardsValue = document.createElement("span");
     cardsValue.className = "record-summary__value";
-    cardsValue.textContent = `${cardTotal}回`;
+    cardsValue.textContent = countTimes(cardTotal);
 
     cardsItem.append(cardsLabel, cardsValue);
     recordSummary.append(breathingItem, cardsItem);
@@ -727,10 +741,10 @@ const render = async (): Promise<void> => {
 
     isBreathing = false;
     cycleSelect.disabled = false;
-    startButton.textContent = "はじめる";
-    phase.textContent = breathingPhases[0].label;
+    startButton.textContent = t("startButton");
+    phase.textContent = t(breathingPhases[0].labelKey);
     count.textContent = String(breathingPhases[0].seconds);
-    progress.textContent = "まだ始まっていません";
+    progress.textContent = t("notStarted");
     resetBreathingCircleClass(circle, "idle");
   };
 
@@ -742,13 +756,16 @@ const render = async (): Promise<void> => {
 
     isBreathing = true;
     cycleSelect.disabled = true;
-    startButton.textContent = "とめる";
+    startButton.textContent = t("stopButton");
 
     const tick = (): void => {
       const currentPhase = breathingPhases[phaseIndex];
-      phase.textContent = currentPhase.label;
+      phase.textContent = t(currentPhase.labelKey);
       count.textContent = String(remainingSeconds);
-      progress.textContent = `${currentCycle}/${totalCycles}回`;
+      progress.textContent = t("cycleProgress", [
+        String(currentCycle),
+        String(totalCycles),
+      ]);
 
       if (remainingSeconds === currentPhase.seconds) {
         resetBreathingCircleClass(circle, currentPhase.name);
@@ -769,9 +786,12 @@ const render = async (): Promise<void> => {
 
       if (currentCycle > totalCycles) {
         stopBreathing();
-        phase.textContent = "できた";
+        phase.textContent = t("completePhase");
         count.textContent = "0";
-        progress.textContent = `${totalCycles}/${totalCycles}回`;
+        progress.textContent = t("cycleProgress", [
+          String(totalCycles),
+          String(totalCycles),
+        ]);
         void markBreathingDone();
         return;
       }
@@ -805,20 +825,20 @@ const render = async (): Promise<void> => {
   const cardsTitle = document.createElement("h2");
   cardsTitle.id = "cards-title";
   cardsTitle.className = "panel__title";
-  cardsTitle.textContent = "落ち着く方法";
+  cardsTitle.textContent = t("cardsTitle");
 
   const addCardButton = document.createElement("button");
   addCardButton.className = "secondary-button";
   addCardButton.id = "card-add";
   addCardButton.type = "button";
-  addCardButton.textContent = "追加";
+  addCardButton.textContent = t("addCardButton");
 
   cardsHeader.append(cardsTitle, addCardButton);
 
   const cardGrid = document.createElement("div");
   cardGrid.className = "card-grid";
   cardGrid.id = "calm-card-list";
-  cardGrid.setAttribute("aria-label", "落ち着く方法カード");
+  cardGrid.setAttribute("aria-label", t("cardListAria"));
 
   const rerenderCards = (): void => {
     cardGrid.textContent = "";
@@ -836,23 +856,25 @@ const render = async (): Promise<void> => {
 
   const renderMode = (): void => {
     modeStatus.textContent = isParentMode
-      ? "保護者モード: カードを編集できます"
-      : "子供モード: カードの実行だけできます";
-    modeSwitchButton.textContent = isParentMode ? "子供モードへ" : "保護者モードへ";
+      ? t("parentModeStatus")
+      : t("childModeStatus");
+    modeSwitchButton.textContent = isParentMode
+      ? t("switchToChildMode")
+      : t("switchToParentMode");
     changePinButton.hidden = !isParentMode;
     addCardButton.hidden = !isParentMode;
     rerenderCards();
   };
 
   const promptForNewPin = async (): Promise<string | undefined> => {
-    const pin = normalizePin(window.prompt("新しいPIN(4〜8桁の数字)", "") ?? "");
+    const pin = normalizePin(window.prompt(t("newPinPrompt"), "") ?? "");
 
     if (!pin) {
       return undefined;
     }
 
     if (!isValidPin(pin)) {
-      window.alert("PINは4〜8桁の数字にしてください。");
+      window.alert(t("invalidPinAlert"));
       return undefined;
     }
 
@@ -873,9 +895,9 @@ const render = async (): Promise<void> => {
       return;
     }
 
-    const inputPin = normalizePin(window.prompt("PIN", "") ?? "");
+    const inputPin = normalizePin(window.prompt(t("pinPrompt"), "") ?? "");
     if (inputPin !== parentPin) {
-      window.alert("PINがちがいます。");
+      window.alert(t("wrongPinAlert"));
       return;
     }
 
@@ -915,12 +937,12 @@ const render = async (): Promise<void> => {
       return;
     }
 
-    const emoji = normalizeCardText(window.prompt("絵文字", "🌿") ?? "");
+    const emoji = normalizeCardText(window.prompt(t("emojiPrompt"), "🌿") ?? "");
     if (!emoji) {
       return;
     }
 
-    const label = normalizeCardText(window.prompt("ひとこと", "") ?? "");
+    const label = normalizeCardText(window.prompt(t("labelPrompt"), "") ?? "");
     if (!label) {
       return;
     }
@@ -940,14 +962,14 @@ const render = async (): Promise<void> => {
     }
 
     const emoji = normalizeCardText(
-      window.prompt("絵文字", targetCard.emoji) ?? "",
+      window.prompt(t("emojiPrompt"), targetCard.emoji) ?? "",
     );
     if (!emoji) {
       return;
     }
 
     const label = normalizeCardText(
-      window.prompt("ひとこと", targetCard.label) ?? "",
+      window.prompt(t("labelPrompt"), targetCard.label) ?? "",
     );
     if (!label) {
       return;
@@ -965,7 +987,7 @@ const render = async (): Promise<void> => {
     }
 
     const targetCard = calmCards.find((card) => card.id === cardId);
-    if (!targetCard || !window.confirm(`${targetCard.label}を削除しますか？`)) {
+    if (!targetCard || !window.confirm(t("deleteConfirm", targetCard.label))) {
       return;
     }
 

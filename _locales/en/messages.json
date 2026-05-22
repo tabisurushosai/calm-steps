@@ -1,1 +1,76 @@
-{ "extName": { "message": "Calm Steps" }, "extDesc": { "message": "A breathing guide and calming-method cards to help kids settle down when feelings run high. Supports emotional self-regulation." } }
+{
+  "extName": { "message": "Calm Steps" },
+  "extDesc": {
+    "message": "A breathing guide and calming-method cards for practicing ways to settle down when feelings run high."
+  },
+  "phaseInhale": { "message": "Breathe in" },
+  "phaseHold": { "message": "Hold" },
+  "phaseExhale": { "message": "Breathe out" },
+  "presetDrinkWater": { "message": "Drink water" },
+  "presetHugSelf": { "message": "Give a squeeze" },
+  "presetCount": { "message": "Count numbers" },
+  "presetFavoritePlace": { "message": "Think of a favorite place" },
+  "countTimes": {
+    "message": "$COUNT$ times",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "doneButton": { "message": "Done" },
+  "cardDoneAria": {
+    "message": "Mark $LABEL$ as done",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "moveUp": { "message": "Move up" },
+  "moveUpAria": {
+    "message": "Move $LABEL$ up",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "moveDown": { "message": "Move down" },
+  "moveDownAria": {
+    "message": "Move $LABEL$ down",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "edit": { "message": "Edit" },
+  "editAria": {
+    "message": "Edit $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "delete": { "message": "Delete" },
+  "deleteAria": {
+    "message": "Delete $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "breathingTitle": { "message": "Breathing" },
+  "cycleLabel": { "message": "Cycles" },
+  "startButton": { "message": "Start" },
+  "stopButton": { "message": "Stop" },
+  "notStarted": { "message": "Not started yet" },
+  "recordTitle": { "message": "Done record" },
+  "modeTitle": { "message": "Mode" },
+  "changePinButton": { "message": "Change PIN" },
+  "cardsRecordLabel": { "message": "Cards" },
+  "cycleProgress": {
+    "message": "$CURRENT$/$TOTAL$ cycles",
+    "placeholders": {
+      "current": { "content": "$1" },
+      "total": { "content": "$2" }
+    }
+  },
+  "completePhase": { "message": "Done" },
+  "cardsTitle": { "message": "Calming methods" },
+  "addCardButton": { "message": "Add" },
+  "cardListAria": { "message": "Calming method cards" },
+  "parentModeStatus": { "message": "Parent mode: Cards can be edited" },
+  "childModeStatus": { "message": "Child mode: Cards can only be marked done" },
+  "switchToChildMode": { "message": "Child mode" },
+  "switchToParentMode": { "message": "Parent mode" },
+  "newPinPrompt": { "message": "New PIN (4 to 8 digits)" },
+  "invalidPinAlert": { "message": "Use 4 to 8 digits for the PIN." },
+  "pinPrompt": { "message": "PIN" },
+  "wrongPinAlert": { "message": "That PIN is not correct." },
+  "emojiPrompt": { "message": "Emoji" },
+  "labelPrompt": { "message": "Short text" },
+  "deleteConfirm": {
+    "message": "Delete $LABEL$?",
+    "placeholders": { "label": { "content": "$1" } }
+  }
+}
