@@ -12,6 +12,20 @@ type BreathingPhase = {
   seconds: number;
 };
 
+type BreathingPattern = {
+  id: string;
+  labelKey: string;
+  phases: BreathingPhase[];
+  isPremium: boolean;
+};
+
+type DoneHistoryEntry = {
+  id: string;
+  type: "breathing" | "card";
+  label: string;
+  ts: number;
+};
+
 type DoneRecord = {
   breathingCount: number;
   cardCounts: Record<string, number>;
@@ -20,13 +34,43 @@ type DoneRecord = {
 type StoredAppState = {
   calmCards: CalmCard[];
   doneRecord: DoneRecord;
+  doneHistory: DoneHistoryEntry[];
   parentPin?: string;
+  trialStartTs?: number;
+  premiumUnlocked: boolean;
 };
 
-const breathingPhases: BreathingPhase[] = [
-  { name: "inhale", labelKey: "phaseInhale", seconds: 4 },
-  { name: "hold", labelKey: "phaseHold", seconds: 2 },
-  { name: "exhale", labelKey: "phaseExhale", seconds: 6 },
+const breathingPatterns: BreathingPattern[] = [
+  {
+    id: "basic-4-2-6",
+    labelKey: "breathingPatternBasic",
+    isPremium: false,
+    phases: [
+      { name: "inhale", labelKey: "phaseInhale", seconds: 4 },
+      { name: "hold", labelKey: "phaseHold", seconds: 2 },
+      { name: "exhale", labelKey: "phaseExhale", seconds: 6 },
+    ],
+  },
+  {
+    id: "box-4-4-4",
+    labelKey: "breathingPatternBox",
+    isPremium: true,
+    phases: [
+      { name: "inhale", labelKey: "phaseInhale", seconds: 4 },
+      { name: "hold", labelKey: "phaseHold", seconds: 4 },
+      { name: "exhale", labelKey: "phaseExhale", seconds: 4 },
+    ],
+  },
+  {
+    id: "slow-5-2-7",
+    labelKey: "breathingPatternSlow",
+    isPremium: true,
+    phases: [
+      { name: "inhale", labelKey: "phaseInhale", seconds: 5 },
+      { name: "hold", labelKey: "phaseHold", seconds: 2 },
+      { name: "exhale", labelKey: "phaseExhale", seconds: 7 },
+    ],
+  },
 ];
 
 const presetCalmCards: Array<Omit<CalmCard, "label"> & { labelKey: string }> = [
@@ -38,7 +82,14 @@ const presetCalmCards: Array<Omit<CalmCard, "label"> & { labelKey: string }> = [
 
 const calmCardsStorageKey = "calmStepsCards";
 const doneRecordStorageKey = "calmStepsDoneRecord";
+const doneHistoryStorageKey = "calmStepsDoneHistory";
 const parentPinStorageKey = "calmStepsParentPin";
+const trialStartTsStorageKey = "calmStepsTrialStartTs";
+const premiumUnlockedStorageKey = "calmStepsPremiumUnlocked";
+const premiumTrialDays = 7;
+const premiumTrialMs = premiumTrialDays * 24 * 60 * 60 * 1000;
+const maxDoneHistoryEntries = 30;
+const stripeCheckoutBaseUrl = "https://checkout.stripe.com/c/pay/calm-steps-premium";
 const emptyDoneRecord: DoneRecord = {
   breathingCount: 0,
   cardCounts: {},
@@ -63,6 +114,39 @@ const copyEmptyDoneRecord = (): DoneRecord => ({
   breathingCount: emptyDoneRecord.breathingCount,
   cardCounts: { ...emptyDoneRecord.cardCounts },
 });
+
+const copyEmptyDoneHistory = (): DoneHistoryEntry[] => [];
+
+const getDefaultBreathingPattern = (): BreathingPattern => breathingPatterns[0];
+
+const getBreathingPattern = (patternId: string): BreathingPattern =>
+  breathingPatterns.find((pattern) => pattern.id === patternId) ??
+  getDefaultBreathingPattern();
+
+const getTrialDaysLeft = (trialStartTs: number | undefined): number => {
+  if (!trialStartTs) {
+    return 0;
+  }
+
+  const elapsedMs = Date.now() - trialStartTs;
+  const remainingMs = premiumTrialMs - elapsedMs;
+  return Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+};
+
+const hasPremiumAccess = (
+  trialStartTs: number | undefined,
+  premiumUnlocked: boolean,
+): boolean =>
+  premiumUnlocked ||
+  (!!trialStartTs && Date.now() - trialStartTs < premiumTrialMs);
+
+const createStripeCheckoutUrl = (): string => {
+  const checkoutUrl = new URL(stripeCheckoutBaseUrl);
+  checkoutUrl.searchParams.set("client_reference_id", "calm-steps");
+  checkoutUrl.searchParams.set("price", "3_usd_once");
+  checkoutUrl.searchParams.set("trial_days", String(premiumTrialDays));
+  return checkoutUrl.toString();
+};
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -212,6 +296,10 @@ style.textContent = `
     color: #4b5a4f;
   }
 
+  .control-row select {
+    max-width: 150px;
+  }
+
   .breathing-progress {
     min-height: 18px;
     color: #4b5a4f;
@@ -358,12 +446,57 @@ style.textContent = `
     justify-content: flex-end;
     gap: 6px;
   }
+
+  .premium-copy {
+    margin: 0;
+    color: #4b5a4f;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .checkout-url {
+    box-sizing: border-box;
+    width: 100%;
+    border: 1px solid #ded6c8;
+    border-radius: 8px;
+    padding: 8px;
+    color: #243026;
+    background: #ffffff;
+    font: inherit;
+    font-size: 11px;
+  }
+
+  .history-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .history-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    border: 1px solid #ded6c8;
+    border-radius: 8px;
+    padding: 8px;
+    background: #ffffff;
+    font-size: 12px;
+  }
+
+  .history-time {
+    flex: 0 0 auto;
+    color: #4b5a4f;
+    font-weight: 700;
+  }
 `;
 document.head.append(style);
 
 const resetBreathingCircleClass = (
   circle: HTMLDivElement,
   phaseName: BreathingPhaseName | "idle",
+  seconds?: number,
 ): void => {
   circle.classList.remove(
     "breathing-circle--idle",
@@ -371,6 +504,7 @@ const resetBreathingCircleClass = (
     "breathing-circle--hold",
     "breathing-circle--exhale",
   );
+  circle.style.animationDuration = seconds ? `${seconds}s` : "";
   void circle.offsetWidth;
   circle.classList.add(`breathing-circle--${phaseName}`);
 };
@@ -411,10 +545,32 @@ const isDoneRecord = (value: unknown): value is DoneRecord => {
   );
 };
 
+const isDoneHistoryEntry = (value: unknown): value is DoneHistoryEntry => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.id === "string" &&
+    (entry.type === "breathing" || entry.type === "card") &&
+    typeof entry.label === "string" &&
+    typeof entry.ts === "number" &&
+    Number.isFinite(entry.ts)
+  );
+};
+
 const loadStoredAppState = async (): Promise<StoredAppState> =>
   new Promise((resolve) => {
     chrome.storage.local.get(
-      [calmCardsStorageKey, doneRecordStorageKey, parentPinStorageKey],
+      [
+        calmCardsStorageKey,
+        doneRecordStorageKey,
+        doneHistoryStorageKey,
+        parentPinStorageKey,
+        trialStartTsStorageKey,
+        premiumUnlockedStorageKey,
+      ],
       (items) => {
         const storedCards = items[calmCardsStorageKey];
         const hasStoredCards = Object.prototype.hasOwnProperty.call(
@@ -435,15 +591,42 @@ const loadStoredAppState = async (): Promise<StoredAppState> =>
         const storedPin = items[parentPinStorageKey];
         const parentPin =
           typeof storedPin === "string" && storedPin ? storedPin : undefined;
+        const storedHistory = items[doneHistoryStorageKey];
+        const doneHistory =
+          Array.isArray(storedHistory) && storedHistory.every(isDoneHistoryEntry)
+            ? storedHistory.slice(0, maxDoneHistoryEntries)
+            : copyEmptyDoneHistory();
+        const storedTrialStartTs = items[trialStartTsStorageKey];
+        const trialStartTs =
+          typeof storedTrialStartTs === "number" &&
+          Number.isFinite(storedTrialStartTs) &&
+          storedTrialStartTs > 0
+            ? storedTrialStartTs
+            : undefined;
+        const premiumUnlocked = items[premiumUnlockedStorageKey] === true;
 
         if (!hasStoredCards) {
           chrome.storage.local.set({ [calmCardsStorageKey]: calmCards }, () => {
-            resolve({ calmCards, doneRecord, parentPin });
+            resolve({
+              calmCards,
+              doneRecord,
+              doneHistory,
+              parentPin,
+              trialStartTs,
+              premiumUnlocked,
+            });
           });
           return;
         }
 
-        resolve({ calmCards, doneRecord, parentPin });
+        resolve({
+          calmCards,
+          doneRecord,
+          doneHistory,
+          parentPin,
+          trialStartTs,
+          premiumUnlocked,
+        });
       },
     );
   });
@@ -458,9 +641,19 @@ const saveDoneRecord = async (record: DoneRecord): Promise<void> =>
     chrome.storage.local.set({ [doneRecordStorageKey]: record }, resolve);
   });
 
+const saveDoneHistory = async (history: DoneHistoryEntry[]): Promise<void> =>
+  new Promise((resolve) => {
+    chrome.storage.local.set({ [doneHistoryStorageKey]: history }, resolve);
+  });
+
 const saveParentPin = async (pin: string): Promise<void> =>
   new Promise((resolve) => {
     chrome.storage.local.set({ [parentPinStorageKey]: pin }, resolve);
+  });
+
+const saveTrialStartTs = async (trialStartTs: number): Promise<void> =>
+  new Promise((resolve) => {
+    chrome.storage.local.set({ [trialStartTsStorageKey]: trialStartTs }, resolve);
   });
 
 const createCalmCardId = (): string => `card-${crypto.randomUUID()}`;
@@ -563,7 +756,10 @@ const render = async (): Promise<void> => {
   const storedState = await loadStoredAppState();
   let calmCards = storedState.calmCards;
   let doneRecord = storedState.doneRecord;
+  let doneHistory = storedState.doneHistory;
   let parentPin = storedState.parentPin;
+  let trialStartTs = storedState.trialStartTs;
+  const premiumUnlocked = storedState.premiumUnlocked;
   let isParentMode = false;
   app.textContent = "";
 
@@ -596,14 +792,27 @@ const render = async (): Promise<void> => {
   const phase = document.createElement("div");
   phase.className = "breathing-phase";
   phase.id = "breathing-phase";
-  phase.textContent = t(breathingPhases[0].labelKey);
+  phase.textContent = t(getDefaultBreathingPattern().phases[0].labelKey);
 
   const count = document.createElement("div");
   count.className = "breathing-count";
   count.id = "breathing-count";
-  count.textContent = String(breathingPhases[0].seconds);
+  count.textContent = String(getDefaultBreathingPattern().phases[0].seconds);
 
   circle.append(phase, count);
+
+  const patternRow = document.createElement("div");
+  patternRow.className = "control-row";
+
+  const patternLabel = document.createElement("label");
+  patternLabel.htmlFor = "breathing-pattern";
+  patternLabel.textContent = t("patternLabel");
+
+  const patternSelect = document.createElement("select");
+  patternSelect.id = "breathing-pattern";
+  patternSelect.name = "breathing-pattern";
+
+  patternRow.append(patternLabel, patternSelect);
 
   const cycleRow = document.createElement("div");
   cycleRow.className = "control-row";
@@ -650,6 +859,40 @@ const render = async (): Promise<void> => {
   recordSummary.className = "record-summary";
   recordSummary.setAttribute("aria-live", "polite");
 
+  const historyList = document.createElement("ul");
+  historyList.className = "history-list";
+  historyList.setAttribute("aria-label", t("historyListAria"));
+
+  const premiumSection = document.createElement("section");
+  premiumSection.className = "panel";
+  premiumSection.setAttribute("aria-labelledby", "premium-title");
+
+  const premiumTitle = document.createElement("h2");
+  premiumTitle.id = "premium-title";
+  premiumTitle.className = "panel__title";
+  premiumTitle.textContent = t("premiumTitle");
+
+  const premiumStatus = document.createElement("p");
+  premiumStatus.className = "premium-copy";
+  premiumStatus.setAttribute("aria-live", "polite");
+
+  const trialButton = document.createElement("button");
+  trialButton.className = "secondary-button";
+  trialButton.type = "button";
+  trialButton.textContent = t("startTrialButton");
+
+  const checkoutButton = document.createElement("button");
+  checkoutButton.className = "secondary-button";
+  checkoutButton.type = "button";
+  checkoutButton.textContent = t("generateCheckoutButton");
+
+  const checkoutUrlField = document.createElement("input");
+  checkoutUrlField.className = "checkout-url";
+  checkoutUrlField.type = "text";
+  checkoutUrlField.readOnly = true;
+  checkoutUrlField.hidden = true;
+  checkoutUrlField.setAttribute("aria-label", t("checkoutUrlAria"));
+
   const modeSection = document.createElement("section");
   modeSection.className = "panel";
   modeSection.setAttribute("aria-labelledby", "mode-title");
@@ -680,6 +923,99 @@ const render = async (): Promise<void> => {
   const modeStatus = document.createElement("div");
   modeStatus.className = "mode-status";
   modeStatus.setAttribute("aria-live", "polite");
+
+  const isPremiumActive = (): boolean =>
+    hasPremiumAccess(trialStartTs, premiumUnlocked);
+
+  const getSelectedBreathingPattern = (): BreathingPattern => {
+    const selectedPattern = getBreathingPattern(patternSelect.value);
+    if (selectedPattern.isPremium && !isPremiumActive()) {
+      return getDefaultBreathingPattern();
+    }
+
+    return selectedPattern;
+  };
+
+  const renderBreathingPatterns = (): void => {
+    const premiumActive = isPremiumActive();
+    const currentPatternId = getSelectedBreathingPattern().id;
+    patternSelect.textContent = "";
+
+    for (const pattern of breathingPatterns) {
+      const option = document.createElement("option");
+      option.value = pattern.id;
+      option.textContent =
+        pattern.isPremium && !premiumActive
+          ? t("premiumPatternOption", t(pattern.labelKey))
+          : t(pattern.labelKey);
+      option.disabled = pattern.isPremium && !premiumActive;
+      patternSelect.append(option);
+    }
+
+    patternSelect.value = currentPatternId;
+  };
+
+  const renderPremium = (): void => {
+    const premiumActive = isPremiumActive();
+    const trialDaysLeft = getTrialDaysLeft(trialStartTs);
+    const statusKey = premiumUnlocked
+      ? "premiumUnlockedStatus"
+      : premiumActive
+        ? "trialActiveStatus"
+        : trialStartTs
+          ? "trialEndedStatus"
+          : "premiumFreeStatus";
+
+    premiumStatus.textContent =
+      statusKey === "trialActiveStatus"
+        ? t(statusKey, String(trialDaysLeft))
+        : t(statusKey);
+    trialButton.hidden = premiumActive || !!trialStartTs;
+    renderBreathingPatterns();
+  };
+
+  const renderDoneHistory = (): void => {
+    historyList.textContent = "";
+
+    if (!isPremiumActive()) {
+      return;
+    }
+
+    if (doneHistory.length === 0) {
+      const emptyItem = document.createElement("li");
+      emptyItem.className = "history-item";
+      emptyItem.textContent = t("historyEmpty");
+      historyList.append(emptyItem);
+      return;
+    }
+
+    const formatter = new Intl.DateTimeFormat(chrome.i18n.getUILanguage(), {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    historyList.append(
+      ...doneHistory.slice(0, 10).map((entry) => {
+        const item = document.createElement("li");
+        item.className = "history-item";
+
+        const label = document.createElement("span");
+        label.textContent =
+          entry.type === "breathing"
+            ? t("historyBreathing", entry.label)
+            : t("historyCard", entry.label);
+
+        const time = document.createElement("span");
+        time.className = "history-time";
+        time.textContent = formatter.format(new Date(entry.ts));
+
+        item.append(label, time);
+        return item;
+      }),
+    );
+  };
 
   const renderDoneRecord = (): void => {
     const cardTotal = Object.values(doneRecord.cardCounts).reduce(
@@ -722,12 +1058,29 @@ const render = async (): Promise<void> => {
     renderDoneRecord();
   };
 
-  const markBreathingDone = async (): Promise<void> => {
+  const appendDoneHistory = async (
+    entry: Omit<DoneHistoryEntry, "id" | "ts">,
+  ): Promise<void> => {
+    doneHistory = [
+      {
+        ...entry,
+        id: `history-${crypto.randomUUID()}`,
+        ts: Date.now(),
+      },
+      ...doneHistory,
+    ].slice(0, maxDoneHistoryEntries);
+
+    await saveDoneHistory(doneHistory);
+    renderDoneHistory();
+  };
+
+  const markBreathingDone = async (patternLabel: string): Promise<void> => {
     doneRecord = {
       ...doneRecord,
       breathingCount: doneRecord.breathingCount + 1,
     };
     await persistDoneRecord();
+    await appendDoneHistory({ type: "breathing", label: patternLabel });
   };
 
   let breathingTimer: number | undefined;
@@ -740,26 +1093,31 @@ const render = async (): Promise<void> => {
     }
 
     isBreathing = false;
+    patternSelect.disabled = false;
     cycleSelect.disabled = false;
     startButton.textContent = t("startButton");
-    phase.textContent = t(breathingPhases[0].labelKey);
-    count.textContent = String(breathingPhases[0].seconds);
+    phase.textContent = t(getSelectedBreathingPattern().phases[0].labelKey);
+    count.textContent = String(getSelectedBreathingPattern().phases[0].seconds);
     progress.textContent = t("notStarted");
     resetBreathingCircleClass(circle, "idle");
   };
 
   const startBreathing = (): void => {
+    const selectedPattern = getSelectedBreathingPattern();
+    const selectedPhases = selectedPattern.phases;
+    const selectedPatternLabel = t(selectedPattern.labelKey);
     const totalCycles = Number(cycleSelect.value);
     let currentCycle = 1;
     let phaseIndex = 0;
-    let remainingSeconds = breathingPhases[phaseIndex].seconds;
+    let remainingSeconds = selectedPhases[phaseIndex].seconds;
 
     isBreathing = true;
+    patternSelect.disabled = true;
     cycleSelect.disabled = true;
     startButton.textContent = t("stopButton");
 
     const tick = (): void => {
-      const currentPhase = breathingPhases[phaseIndex];
+      const currentPhase = selectedPhases[phaseIndex];
       phase.textContent = t(currentPhase.labelKey);
       count.textContent = String(remainingSeconds);
       progress.textContent = t("cycleProgress", [
@@ -768,7 +1126,7 @@ const render = async (): Promise<void> => {
       ]);
 
       if (remainingSeconds === currentPhase.seconds) {
-        resetBreathingCircleClass(circle, currentPhase.name);
+        resetBreathingCircleClass(circle, currentPhase.name, currentPhase.seconds);
       }
 
       if (remainingSeconds > 1) {
@@ -779,7 +1137,7 @@ const render = async (): Promise<void> => {
 
       phaseIndex += 1;
 
-      if (phaseIndex >= breathingPhases.length) {
+      if (phaseIndex >= selectedPhases.length) {
         phaseIndex = 0;
         currentCycle += 1;
       }
@@ -792,11 +1150,11 @@ const render = async (): Promise<void> => {
           String(totalCycles),
           String(totalCycles),
         ]);
-        void markBreathingDone();
+        void markBreathingDone(selectedPatternLabel);
         return;
       }
 
-      remainingSeconds = breathingPhases[phaseIndex].seconds;
+      remainingSeconds = selectedPhases[phaseIndex].seconds;
       breathingTimer = window.setTimeout(tick, 1000);
     };
 
@@ -812,7 +1170,17 @@ const render = async (): Promise<void> => {
     startBreathing();
   });
 
-  breathingGuide.append(circle, cycleRow, progress, startButton);
+  patternSelect.addEventListener("change", () => {
+    if (isBreathing) {
+      return;
+    }
+
+    const selectedPhase = getSelectedBreathingPattern().phases[0];
+    phase.textContent = t(selectedPhase.labelKey);
+    count.textContent = String(selectedPhase.seconds);
+  });
+
+  breathingGuide.append(circle, patternRow, cycleRow, progress, startButton);
   breathingSection.append(breathingHeader, breathingGuide);
 
   const cardsSection = document.createElement("section");
@@ -911,7 +1279,8 @@ const render = async (): Promise<void> => {
   };
 
   const markCardDone = async (cardId: string): Promise<void> => {
-    if (!calmCards.some((card) => card.id === cardId)) {
+    const targetCard = calmCards.find((card) => card.id === cardId);
+    if (!targetCard) {
       return;
     }
 
@@ -924,6 +1293,7 @@ const render = async (): Promise<void> => {
     };
 
     await persistDoneRecord();
+    await appendDoneHistory({ type: "card", label: targetCard.label });
     rerenderCards();
   };
 
@@ -1038,13 +1408,42 @@ const render = async (): Promise<void> => {
     void promptForNewPin();
   });
 
+  trialButton.addEventListener("click", () => {
+    trialStartTs = Date.now();
+    void saveTrialStartTs(trialStartTs).then(() => {
+      renderPremium();
+      renderDoneHistory();
+    });
+  });
+
+  checkoutButton.addEventListener("click", () => {
+    checkoutUrlField.value = createStripeCheckoutUrl();
+    checkoutUrlField.hidden = false;
+    checkoutUrlField.select();
+  });
+
   renderDoneRecord();
+  renderPremium();
+  renderDoneHistory();
   renderMode();
 
   cardsSection.append(cardsHeader, cardGrid);
   modeSection.append(modeHeader, modeStatus);
-  recordSection.append(recordTitle, recordSummary);
-  shell.append(breathingSection, modeSection, cardsSection, recordSection);
+  premiumSection.append(
+    premiumTitle,
+    premiumStatus,
+    trialButton,
+    checkoutButton,
+    checkoutUrlField,
+  );
+  recordSection.append(recordTitle, recordSummary, historyList);
+  shell.append(
+    breathingSection,
+    premiumSection,
+    modeSection,
+    cardsSection,
+    recordSection,
+  );
   app.append(shell);
 };
 

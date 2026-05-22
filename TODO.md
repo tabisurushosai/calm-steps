@@ -8,7 +8,7 @@
 - [x] T006: 保護者/子供モード切替を簡易PIN(storage.local)で実装。保護者モードでカード編集
 - [x] T007: 起動時に storage.local から全状態を復元
 - [x] T008: _locales ja/en を chrome.i18n で全UIに適用
-- [ ] T009: Premiumゲート(7日トライアル trial_start_ts + Stripe Checkout URL生成)。無料は呼吸1パターン+カード、Premiumで呼吸パターン追加+記録履歴。権限は増やさない
+- [x] T009: Premiumゲート(7日トライアル trial_start_ts + Stripe Checkout URL生成)。無料は呼吸1パターン+カード、Premiumで呼吸パターン追加+記録履歴。権限は増やさない
 - [ ] T010: npm run build を通し ts/lint を解消
 - [ ] T011: release/calm-steps.zip 生成(manifest+icons+_locales+dist、node_modules除外)
 - [ ] T012: legal/PRIVACY.md と TERMS.md 作成(外部通信なし・データ収集なし・医療効果を主張しないを明記)

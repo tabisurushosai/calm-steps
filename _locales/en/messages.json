@@ -6,6 +6,14 @@
   "phaseInhale": { "message": "Breathe in" },
   "phaseHold": { "message": "Hold" },
   "phaseExhale": { "message": "Breathe out" },
+  "breathingPatternBasic": { "message": "Basic 4-2-6" },
+  "breathingPatternBox": { "message": "Box 4-4-4" },
+  "breathingPatternSlow": { "message": "Slow 5-2-7" },
+  "patternLabel": { "message": "Pattern" },
+  "premiumPatternOption": {
+    "message": "$LABEL$ (Premium)",
+    "placeholders": { "label": { "content": "$1" } }
+  },
   "presetDrinkWater": { "message": "Drink water" },
   "presetHugSelf": { "message": "Give a squeeze" },
   "presetCount": { "message": "Count numbers" },
@@ -45,7 +53,34 @@
   "stopButton": { "message": "Stop" },
   "notStarted": { "message": "Not started yet" },
   "recordTitle": { "message": "Done record" },
+  "historyListAria": { "message": "Done history" },
+  "historyEmpty": { "message": "No history yet" },
+  "historyBreathing": {
+    "message": "Breathing: $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "historyCard": {
+    "message": "Card: $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
   "modeTitle": { "message": "Mode" },
+  "premiumTitle": { "message": "Premium" },
+  "premiumFreeStatus": {
+    "message": "Free includes the basic breathing pattern and cards. Premium unlocks more patterns and history."
+  },
+  "trialActiveStatus": {
+    "message": "Trial active: $DAYS$ days left",
+    "placeholders": { "days": { "content": "$1" } }
+  },
+  "trialEndedStatus": {
+    "message": "The trial has ended. You can generate a Checkout URL."
+  },
+  "premiumUnlockedStatus": {
+    "message": "Premium is active."
+  },
+  "startTrialButton": { "message": "7-day trial" },
+  "generateCheckoutButton": { "message": "Generate Checkout URL" },
+  "checkoutUrlAria": { "message": "Stripe Checkout URL" },
   "changePinButton": { "message": "Change PIN" },
   "cardsRecordLabel": { "message": "Cards" },
   "cycleProgress": {

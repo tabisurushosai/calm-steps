@@ -6,6 +6,14 @@
   "phaseInhale": { "message": "吸う" },
   "phaseHold": { "message": "止める" },
   "phaseExhale": { "message": "吐く" },
+  "breathingPatternBasic": { "message": "きほん 4-2-6" },
+  "breathingPatternBox": { "message": "しかく 4-4-4" },
+  "breathingPatternSlow": { "message": "ゆっくり 5-2-7" },
+  "patternLabel": { "message": "パターン" },
+  "premiumPatternOption": {
+    "message": "$LABEL$ (Premium)",
+    "placeholders": { "label": { "content": "$1" } }
+  },
   "presetDrinkWater": { "message": "水を飲む" },
   "presetHugSelf": { "message": "ぎゅっとする" },
   "presetCount": { "message": "数をかぞえる" },
@@ -45,7 +53,34 @@
   "stopButton": { "message": "とめる" },
   "notStarted": { "message": "まだ始まっていません" },
   "recordTitle": { "message": "できた記録" },
+  "historyListAria": { "message": "できた記録の履歴" },
+  "historyEmpty": { "message": "まだ履歴がありません" },
+  "historyBreathing": {
+    "message": "深呼吸: $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
+  "historyCard": {
+    "message": "カード: $LABEL$",
+    "placeholders": { "label": { "content": "$1" } }
+  },
   "modeTitle": { "message": "モード" },
+  "premiumTitle": { "message": "Premium" },
+  "premiumFreeStatus": {
+    "message": "無料では基本の呼吸パターンとカードを使えます。Premiumで追加パターンと履歴表示が使えます。"
+  },
+  "trialActiveStatus": {
+    "message": "トライアル中: あと$DAYS$日",
+    "placeholders": { "days": { "content": "$1" } }
+  },
+  "trialEndedStatus": {
+    "message": "トライアルは終了しました。Checkout URLを生成できます。"
+  },
+  "premiumUnlockedStatus": {
+    "message": "Premiumが有効です。"
+  },
+  "startTrialButton": { "message": "7日トライアル" },
+  "generateCheckoutButton": { "message": "Checkout URL生成" },
+  "checkoutUrlAria": { "message": "Stripe Checkout URL" },
   "changePinButton": { "message": "PIN変更" },
   "cardsRecordLabel": { "message": "カード" },
   "cycleProgress": {
