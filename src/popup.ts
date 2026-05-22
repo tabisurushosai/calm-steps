@@ -17,6 +17,12 @@ type DoneRecord = {
   cardCounts: Record<string, number>;
 };
 
+type StoredAppState = {
+  calmCards: CalmCard[];
+  doneRecord: DoneRecord;
+  parentPin?: string;
+};
+
 const breathingPhases: BreathingPhase[] = [
   { name: "inhale", label: "吸う", seconds: 4 },
   { name: "hold", label: "止める", seconds: 2 },
@@ -37,6 +43,14 @@ const emptyDoneRecord: DoneRecord = {
   breathingCount: 0,
   cardCounts: {},
 };
+
+const copyPresetCalmCards = (): CalmCard[] =>
+  presetCalmCards.map((card) => ({ ...card }));
+
+const copyEmptyDoneRecord = (): DoneRecord => ({
+  breathingCount: emptyDoneRecord.breathingCount,
+  cardCounts: { ...emptyDoneRecord.cardCounts },
+});
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -383,31 +397,41 @@ const isDoneRecord = (value: unknown): value is DoneRecord => {
   );
 };
 
-const loadCalmCards = async (): Promise<CalmCard[]> =>
+const loadStoredAppState = async (): Promise<StoredAppState> =>
   new Promise((resolve) => {
-    chrome.storage.local.get(calmCardsStorageKey, (items) => {
-      const storedCards = items[calmCardsStorageKey];
-      const hasStoredCards = Object.prototype.hasOwnProperty.call(
-        items,
-        calmCardsStorageKey,
-      );
+    chrome.storage.local.get(
+      [calmCardsStorageKey, doneRecordStorageKey, parentPinStorageKey],
+      (items) => {
+        const storedCards = items[calmCardsStorageKey];
+        const hasStoredCards = Object.prototype.hasOwnProperty.call(
+          items,
+          calmCardsStorageKey,
+        );
+        const calmCards =
+          Array.isArray(storedCards) && storedCards.every(isCalmCard)
+            ? storedCards
+            : copyPresetCalmCards();
+        const storedRecord = items[doneRecordStorageKey];
+        const doneRecord = isDoneRecord(storedRecord)
+          ? {
+              breathingCount: storedRecord.breathingCount,
+              cardCounts: { ...storedRecord.cardCounts },
+            }
+          : copyEmptyDoneRecord();
+        const storedPin = items[parentPinStorageKey];
+        const parentPin =
+          typeof storedPin === "string" && storedPin ? storedPin : undefined;
 
-      if (Array.isArray(storedCards) && storedCards.every(isCalmCard)) {
-        resolve(storedCards);
-        return;
-      }
+        if (!hasStoredCards) {
+          chrome.storage.local.set({ [calmCardsStorageKey]: calmCards }, () => {
+            resolve({ calmCards, doneRecord, parentPin });
+          });
+          return;
+        }
 
-      const initialCards = presetCalmCards.map((card) => ({ ...card }));
-
-      if (!hasStoredCards) {
-        chrome.storage.local.set({ [calmCardsStorageKey]: initialCards }, () => {
-          resolve(initialCards);
-        });
-        return;
-      }
-
-      resolve(initialCards);
-    });
+        resolve({ calmCards, doneRecord, parentPin });
+      },
+    );
   });
 
 const saveCalmCards = async (cards: CalmCard[]): Promise<void> =>
@@ -415,37 +439,9 @@ const saveCalmCards = async (cards: CalmCard[]): Promise<void> =>
     chrome.storage.local.set({ [calmCardsStorageKey]: cards }, resolve);
   });
 
-const loadDoneRecord = async (): Promise<DoneRecord> =>
-  new Promise((resolve) => {
-    chrome.storage.local.get(doneRecordStorageKey, (items) => {
-      const storedRecord = items[doneRecordStorageKey];
-
-      if (isDoneRecord(storedRecord)) {
-        resolve({
-          breathingCount: storedRecord.breathingCount,
-          cardCounts: { ...storedRecord.cardCounts },
-        });
-        return;
-      }
-
-      resolve({
-        breathingCount: emptyDoneRecord.breathingCount,
-        cardCounts: { ...emptyDoneRecord.cardCounts },
-      });
-    });
-  });
-
 const saveDoneRecord = async (record: DoneRecord): Promise<void> =>
   new Promise((resolve) => {
     chrome.storage.local.set({ [doneRecordStorageKey]: record }, resolve);
-  });
-
-const loadParentPin = async (): Promise<string | undefined> =>
-  new Promise((resolve) => {
-    chrome.storage.local.get(parentPinStorageKey, (items) => {
-      const storedPin = items[parentPinStorageKey];
-      resolve(typeof storedPin === "string" && storedPin ? storedPin : undefined);
-    });
   });
 
 const saveParentPin = async (pin: string): Promise<void> =>
@@ -550,9 +546,10 @@ const createCalmCardButton = (
 };
 
 const render = async (): Promise<void> => {
-  let calmCards = await loadCalmCards();
-  let doneRecord = await loadDoneRecord();
-  let parentPin = await loadParentPin();
+  const storedState = await loadStoredAppState();
+  let calmCards = storedState.calmCards;
+  let doneRecord = storedState.doneRecord;
+  let parentPin = storedState.parentPin;
   let isParentMode = false;
   app.textContent = "";
 

@@ -6,7 +6,7 @@
 - [x] T004: 落ち着く方法のプリセット(水を飲む/ぎゅっとする/数をかぞえる等)を内蔵し初回から使える状態に
 - [x] T005: できた記録(深呼吸・カード実行の回数カウント)を storage.local に保存
 - [x] T006: 保護者/子供モード切替を簡易PIN(storage.local)で実装。保護者モードでカード編集
-- [ ] T007: 起動時に storage.local から全状態を復元
+- [x] T007: 起動時に storage.local から全状態を復元
 - [ ] T008: _locales ja/en を chrome.i18n で全UIに適用
 - [ ] T009: Premiumゲート(7日トライアル trial_start_ts + Stripe Checkout URL生成)。無料は呼吸1パターン+カード、Premiumで呼吸パターン追加+記録履歴。権限は増やさない
 - [ ] T010: npm run build を通し ts/lint を解消
