@@ -18,10 +18,11 @@ const breathingPhases: BreathingPhase[] = [
   { name: "exhale", label: "吐く", seconds: 6 },
 ];
 
-const starterCards: CalmCard[] = [
+const presetCalmCards: CalmCard[] = [
   { id: "drink-water", emoji: "💧", label: "水を飲む" },
   { id: "hug-self", emoji: "🤗", label: "ぎゅっとする" },
   { id: "count", emoji: "🔢", label: "数をかぞえる" },
+  { id: "favorite-place", emoji: "🏡", label: "すきな場所を思い出す" },
 ];
 
 const calmCardsStorageKey = "calmStepsCards";
@@ -291,13 +292,26 @@ const loadCalmCards = async (): Promise<CalmCard[]> =>
   new Promise((resolve) => {
     chrome.storage.local.get(calmCardsStorageKey, (items) => {
       const storedCards = items[calmCardsStorageKey];
+      const hasStoredCards = Object.prototype.hasOwnProperty.call(
+        items,
+        calmCardsStorageKey,
+      );
 
       if (Array.isArray(storedCards) && storedCards.every(isCalmCard)) {
         resolve(storedCards);
         return;
       }
 
-      resolve(starterCards);
+      const initialCards = presetCalmCards.map((card) => ({ ...card }));
+
+      if (!hasStoredCards) {
+        chrome.storage.local.set({ [calmCardsStorageKey]: initialCards }, () => {
+          resolve(initialCards);
+        });
+        return;
+      }
+
+      resolve(initialCards);
     });
   });
 
