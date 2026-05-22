@@ -24,6 +24,8 @@ const starterCards: CalmCard[] = [
   { id: "count", emoji: "🔢", label: "数をかぞえる" },
 ];
 
+const calmCardsStorageKey = "calmStepsCards";
+
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {
@@ -205,7 +207,7 @@ style.textContent = `
 
   .calm-card {
     display: grid;
-    grid-template-columns: 40px 1fr;
+    grid-template-columns: 40px 1fr auto;
     align-items: center;
     gap: 10px;
     min-height: 52px;
@@ -230,6 +232,31 @@ style.textContent = `
     font-size: 15px;
     font-weight: 700;
   }
+
+  .card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 28px);
+    gap: 4px;
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    border: 1px solid #c9d4c8;
+    border-radius: 8px;
+    color: #2d4c37;
+    background: #f6fbf5;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .icon-button:disabled {
+    color: #9aa59b;
+    background: #f2f1ec;
+  }
 `;
 document.head.append(style);
 
@@ -247,11 +274,55 @@ const resetBreathingCircleClass = (
   circle.classList.add(`breathing-circle--${phaseName}`);
 };
 
-const createCalmCardButton = (card: CalmCard): HTMLButtonElement => {
-  const button = document.createElement("button");
-  button.className = "calm-card";
-  button.type = "button";
-  button.dataset.cardId = card.id;
+const isCalmCard = (value: unknown): value is CalmCard => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const card = value as Record<string, unknown>;
+  return (
+    typeof card.id === "string" &&
+    typeof card.emoji === "string" &&
+    typeof card.label === "string"
+  );
+};
+
+const loadCalmCards = async (): Promise<CalmCard[]> =>
+  new Promise((resolve) => {
+    chrome.storage.local.get(calmCardsStorageKey, (items) => {
+      const storedCards = items[calmCardsStorageKey];
+
+      if (Array.isArray(storedCards) && storedCards.every(isCalmCard)) {
+        resolve(storedCards);
+        return;
+      }
+
+      resolve(starterCards);
+    });
+  });
+
+const saveCalmCards = async (cards: CalmCard[]): Promise<void> =>
+  new Promise((resolve) => {
+    chrome.storage.local.set({ [calmCardsStorageKey]: cards }, resolve);
+  });
+
+const createCalmCardId = (): string => `card-${crypto.randomUUID()}`;
+
+const normalizeCardText = (value: string): string => value.trim();
+
+const createCalmCardButton = (
+  card: CalmCard,
+  index: number,
+  totalCards: number,
+  actions: {
+    onEdit: (cardId: string) => void;
+    onDelete: (cardId: string) => void;
+    onMove: (cardId: string, direction: -1 | 1) => void;
+  },
+): HTMLDivElement => {
+  const item = document.createElement("div");
+  item.className = "calm-card";
+  item.dataset.cardId = card.id;
 
   const emoji = document.createElement("span");
   emoji.className = "calm-card__emoji";
@@ -261,11 +332,50 @@ const createCalmCardButton = (card: CalmCard): HTMLButtonElement => {
   label.className = "calm-card__label";
   label.textContent = card.label;
 
-  button.append(emoji, label);
-  return button;
+  const actionGroup = document.createElement("div");
+  actionGroup.className = "card-actions";
+
+  const moveUpButton = document.createElement("button");
+  moveUpButton.className = "icon-button";
+  moveUpButton.type = "button";
+  moveUpButton.textContent = "↑";
+  moveUpButton.title = "上へ";
+  moveUpButton.setAttribute("aria-label", `${card.label}を上へ`);
+  moveUpButton.disabled = index === 0;
+  moveUpButton.addEventListener("click", () => actions.onMove(card.id, -1));
+
+  const moveDownButton = document.createElement("button");
+  moveDownButton.className = "icon-button";
+  moveDownButton.type = "button";
+  moveDownButton.textContent = "↓";
+  moveDownButton.title = "下へ";
+  moveDownButton.setAttribute("aria-label", `${card.label}を下へ`);
+  moveDownButton.disabled = index === totalCards - 1;
+  moveDownButton.addEventListener("click", () => actions.onMove(card.id, 1));
+
+  const editButton = document.createElement("button");
+  editButton.className = "icon-button";
+  editButton.type = "button";
+  editButton.textContent = "✎";
+  editButton.title = "編集";
+  editButton.setAttribute("aria-label", `${card.label}を編集`);
+  editButton.addEventListener("click", () => actions.onEdit(card.id));
+
+  const deleteButton = document.createElement("button");
+  deleteButton.className = "icon-button";
+  deleteButton.type = "button";
+  deleteButton.textContent = "×";
+  deleteButton.title = "削除";
+  deleteButton.setAttribute("aria-label", `${card.label}を削除`);
+  deleteButton.addEventListener("click", () => actions.onDelete(card.id));
+
+  actionGroup.append(moveUpButton, moveDownButton, editButton, deleteButton);
+  item.append(emoji, label, actionGroup);
+  return item;
 };
 
-const render = (): void => {
+const render = async (): Promise<void> => {
+  let calmCards = await loadCalmCards();
   app.textContent = "";
 
   const shell = document.createElement("main");
@@ -440,11 +550,107 @@ const render = (): void => {
   cardGrid.className = "card-grid";
   cardGrid.id = "calm-card-list";
   cardGrid.setAttribute("aria-label", "落ち着く方法カード");
-  cardGrid.append(...starterCards.map(createCalmCardButton));
+
+  const rerenderCards = (): void => {
+    cardGrid.textContent = "";
+    cardGrid.append(
+      ...calmCards.map((card, index) =>
+        createCalmCardButton(card, index, calmCards.length, {
+          onEdit: editCard,
+          onDelete: deleteCard,
+          onMove: moveCard,
+        }),
+      ),
+    );
+  };
+
+  const persistCards = async (): Promise<void> => {
+    await saveCalmCards(calmCards);
+    rerenderCards();
+  };
+
+  const addCard = async (): Promise<void> => {
+    const emoji = normalizeCardText(window.prompt("絵文字", "🌿") ?? "");
+    if (!emoji) {
+      return;
+    }
+
+    const label = normalizeCardText(window.prompt("ひとこと", "") ?? "");
+    if (!label) {
+      return;
+    }
+
+    calmCards = [...calmCards, { id: createCalmCardId(), emoji, label }];
+    await persistCards();
+  };
+
+  const editCard = async (cardId: string): Promise<void> => {
+    const targetCard = calmCards.find((card) => card.id === cardId);
+    if (!targetCard) {
+      return;
+    }
+
+    const emoji = normalizeCardText(
+      window.prompt("絵文字", targetCard.emoji) ?? "",
+    );
+    if (!emoji) {
+      return;
+    }
+
+    const label = normalizeCardText(
+      window.prompt("ひとこと", targetCard.label) ?? "",
+    );
+    if (!label) {
+      return;
+    }
+
+    calmCards = calmCards.map((card) =>
+      card.id === cardId ? { ...card, emoji, label } : card,
+    );
+    await persistCards();
+  };
+
+  const deleteCard = async (cardId: string): Promise<void> => {
+    const targetCard = calmCards.find((card) => card.id === cardId);
+    if (!targetCard || !window.confirm(`${targetCard.label}を削除しますか？`)) {
+      return;
+    }
+
+    calmCards = calmCards.filter((card) => card.id !== cardId);
+    await persistCards();
+  };
+
+  const moveCard = async (
+    cardId: string,
+    direction: -1 | 1,
+  ): Promise<void> => {
+    const currentIndex = calmCards.findIndex((card) => card.id === cardId);
+    const nextIndex = currentIndex + direction;
+
+    if (
+      currentIndex < 0 ||
+      nextIndex < 0 ||
+      nextIndex >= calmCards.length
+    ) {
+      return;
+    }
+
+    const reorderedCards = [...calmCards];
+    const [movedCard] = reorderedCards.splice(currentIndex, 1);
+    reorderedCards.splice(nextIndex, 0, movedCard);
+    calmCards = reorderedCards;
+    await persistCards();
+  };
+
+  addCardButton.addEventListener("click", () => {
+    void addCard();
+  });
+
+  rerenderCards();
 
   cardsSection.append(cardsHeader, cardGrid);
   shell.append(breathingSection, cardsSection);
   app.append(shell);
 };
 
-render();
+void render();
