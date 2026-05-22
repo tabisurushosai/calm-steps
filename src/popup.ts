@@ -4,6 +4,20 @@ type CalmCard = {
   label: string;
 };
 
+type BreathingPhaseName = "inhale" | "hold" | "exhale";
+
+type BreathingPhase = {
+  name: BreathingPhaseName;
+  label: string;
+  seconds: number;
+};
+
+const breathingPhases: BreathingPhase[] = [
+  { name: "inhale", label: "吸う", seconds: 4 },
+  { name: "hold", label: "止める", seconds: 2 },
+  { name: "exhale", label: "吐く", seconds: 6 },
+];
+
 const starterCards: CalmCard[] = [
   { id: "drink-water", emoji: "💧", label: "水を飲む" },
   { id: "hug-self", emoji: "🤗", label: "ぎゅっとする" },
@@ -85,6 +99,52 @@ style.textContent = `
     border-radius: 50%;
     border: 4px solid #80a889;
     background: #dcebdd;
+    transform: scale(0.84);
+    transition: transform 180ms ease;
+    will-change: transform;
+  }
+
+  .breathing-circle--inhale {
+    animation: breathe-in 4s linear forwards;
+  }
+
+  .breathing-circle--hold {
+    animation: breathe-hold 2s linear forwards;
+  }
+
+  .breathing-circle--exhale {
+    animation: breathe-out 6s linear forwards;
+  }
+
+  .breathing-circle--idle {
+    transform: scale(0.84);
+  }
+
+  @keyframes breathe-in {
+    from {
+      transform: scale(0.84);
+    }
+
+    to {
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes breathe-hold {
+    from,
+    to {
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes breathe-out {
+    from {
+      transform: scale(1.08);
+    }
+
+    to {
+      transform: scale(0.84);
+    }
   }
 
   .breathing-phase {
@@ -108,6 +168,13 @@ style.textContent = `
   .control-row label {
     font-size: 13px;
     color: #4b5a4f;
+  }
+
+  .breathing-progress {
+    min-height: 18px;
+    color: #4b5a4f;
+    font-size: 13px;
+    font-weight: 700;
   }
 
   .primary-button {
@@ -166,6 +233,20 @@ style.textContent = `
 `;
 document.head.append(style);
 
+const resetBreathingCircleClass = (
+  circle: HTMLDivElement,
+  phaseName: BreathingPhaseName | "idle",
+): void => {
+  circle.classList.remove(
+    "breathing-circle--idle",
+    "breathing-circle--inhale",
+    "breathing-circle--hold",
+    "breathing-circle--exhale",
+  );
+  void circle.offsetWidth;
+  circle.classList.add(`breathing-circle--${phaseName}`);
+};
+
 const createCalmCardButton = (card: CalmCard): HTMLButtonElement => {
   const button = document.createElement("button");
   button.className = "calm-card";
@@ -209,7 +290,7 @@ const render = (): void => {
   breathingGuide.className = "breathing-guide";
 
   const circle = document.createElement("div");
-  circle.className = "breathing-circle";
+  circle.className = "breathing-circle breathing-circle--idle";
   circle.id = "breathing-circle";
   circle.setAttribute("aria-live", "polite");
 
@@ -221,7 +302,7 @@ const render = (): void => {
   const count = document.createElement("div");
   count.className = "breathing-count";
   count.id = "breathing-count";
-  count.textContent = "4";
+  count.textContent = String(breathingPhases[0].seconds);
 
   circle.append(phase, count);
 
@@ -251,7 +332,88 @@ const render = (): void => {
   startButton.type = "button";
   startButton.textContent = "はじめる";
 
-  breathingGuide.append(circle, cycleRow, startButton);
+  const progress = document.createElement("div");
+  progress.className = "breathing-progress";
+  progress.id = "breathing-progress";
+  progress.setAttribute("aria-live", "polite");
+  progress.textContent = "まだ始まっていません";
+
+  let breathingTimer: number | undefined;
+  let isBreathing = false;
+
+  const stopBreathing = (): void => {
+    if (breathingTimer !== undefined) {
+      window.clearTimeout(breathingTimer);
+      breathingTimer = undefined;
+    }
+
+    isBreathing = false;
+    cycleSelect.disabled = false;
+    startButton.textContent = "はじめる";
+    phase.textContent = breathingPhases[0].label;
+    count.textContent = String(breathingPhases[0].seconds);
+    progress.textContent = "まだ始まっていません";
+    resetBreathingCircleClass(circle, "idle");
+  };
+
+  const startBreathing = (): void => {
+    const totalCycles = Number(cycleSelect.value);
+    let currentCycle = 1;
+    let phaseIndex = 0;
+    let remainingSeconds = breathingPhases[phaseIndex].seconds;
+
+    isBreathing = true;
+    cycleSelect.disabled = true;
+    startButton.textContent = "とめる";
+
+    const tick = (): void => {
+      const currentPhase = breathingPhases[phaseIndex];
+      phase.textContent = currentPhase.label;
+      count.textContent = String(remainingSeconds);
+      progress.textContent = `${currentCycle}/${totalCycles}回`;
+
+      if (remainingSeconds === currentPhase.seconds) {
+        resetBreathingCircleClass(circle, currentPhase.name);
+      }
+
+      if (remainingSeconds > 1) {
+        remainingSeconds -= 1;
+        breathingTimer = window.setTimeout(tick, 1000);
+        return;
+      }
+
+      phaseIndex += 1;
+
+      if (phaseIndex >= breathingPhases.length) {
+        phaseIndex = 0;
+        currentCycle += 1;
+      }
+
+      if (currentCycle > totalCycles) {
+        stopBreathing();
+        phase.textContent = "できた";
+        count.textContent = "0";
+        progress.textContent = `${totalCycles}/${totalCycles}回`;
+        return;
+      }
+
+      remainingSeconds = breathingPhases[phaseIndex].seconds;
+      breathingTimer = window.setTimeout(tick, 1000);
+    };
+
+    tick();
+  };
+
+  startButton.addEventListener("click", () => {
+    if (isBreathing) {
+      stopBreathing();
+      return;
+    }
+
+    startBreathing();
+  });
+
+  breathingGuide.append(circle, cycleRow, progress, startButton);
   breathingSection.append(breathingHeader, breathingGuide);
 
   const cardsSection = document.createElement("section");
